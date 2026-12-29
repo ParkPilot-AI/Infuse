@@ -60,7 +60,7 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.testLogging { showStandardStreams = true; events("passed", "skipped", "failed") } }
+        unitTests.all { it.testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("passed", "skipped", "failed") } }
     }
 }
 

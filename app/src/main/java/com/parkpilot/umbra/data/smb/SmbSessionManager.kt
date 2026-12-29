@@ -1,5 +1,6 @@
 package com.parkpilot.umbra.data.smb
 
+import com.hierynomus.mserref.NtStatus
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
@@ -35,13 +36,8 @@ class SmbSessionManager @Inject constructor(
         var live: Live? = null
     }
 
-    private val client = SMBClient(
-        SmbConfig.builder()
-            .withReadBufferSize(MAX_READ_SIZE)
-            // Long enough for a sleeping NAS disk to spin up.
-            .withTimeout(20, TimeUnit.SECONDS)
-            .build(),
-    )
+    private val plainClient by lazy { newClient(encrypt = false) }
+    private val encryptingClient by lazy { newClient(encrypt = true) }
     private val slots = ConcurrentHashMap<String, Slot>()
 
     /**
@@ -82,17 +78,38 @@ class SmbSessionManager @Inject constructor(
 
     private fun connect(serverId: String): Live {
         val server = runBlocking { servers.find(serverId) } ?: throw IOException("Unknown SMB server")
+        return try {
+            connect(server, plainClient)
+        } catch (e: Exception) {
+            // Shares that insist on SMB3 encryption refuse plain requests with "access denied".
+            // Encryption costs CPU on every byte, so it is only used where it is needed.
+            if (e.ntStatus != NtStatus.STATUS_ACCESS_DENIED) throw e
+            connect(server, encryptingClient)
+        }
+    }
+
+    private fun connect(server: SmbServer, client: SMBClient): Live {
         val connection = client.connect(server.host, server.port)
         try {
             val session = connection.authenticate(server.authentication())
             val share = session.connectShare(server.share) as? DiskShare
                 ?: throw IOException("${server.share} is not a file share")
+            share.folderExists("") // the refusal comes with the first request, not with the login
             return Live(connection, share)
         } catch (e: Exception) {
             runCatching { connection.close(true) }
             throw e
         }
     }
+
+    private fun newClient(encrypt: Boolean) = SMBClient(
+        SmbConfig.builder()
+            .withReadBufferSize(MAX_READ_SIZE)
+            .withEncryptData(encrypt)
+            // Long enough for a sleeping NAS disk to spin up.
+            .withTimeout(20, TimeUnit.SECONDS)
+            .build(),
+    )
 
     private fun SmbServer.authentication(): AuthenticationContext =
         if (username == null) {
