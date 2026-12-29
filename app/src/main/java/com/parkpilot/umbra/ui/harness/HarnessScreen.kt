@@ -181,18 +181,18 @@ private fun Video(player: ExoPlayer) {
 
 /** Media3's stock controls, plus a line with codec, resolution and dropped frames for checking. */
 @SuppressLint("ViewConstructor")
-private class VideoView(context: Context, player: ExoPlayer) : FrameLayout(context) {
+private class VideoView(context: Context, exoPlayer: ExoPlayer) : FrameLayout(context) {
     private val video = PlayerView(context).apply {
         keepScreenOn = true
         isFocusable = true
-        this.player = player
+        player = exoPlayer
     }
     private val info = TextView(context).apply {
         setTextColor(android.graphics.Color.WHITE)
         setBackgroundColor(0x99000000.toInt())
         setPadding(24, 16, 24, 16)
     }
-    private val debug = DebugTextViewHelper(player, info)
+    private val debug = DebugTextViewHelper(exoPlayer, info)
 
     init {
         addView(video)
