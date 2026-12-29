@@ -1,5 +1,7 @@
 package com.parkpilot.umbra.ui.harness
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -48,6 +50,7 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
+import com.parkpilot.umbra.domain.model.MediaEntry
 
 private val Background = Color(0xFF0B0C10)
 private val Accent = Color(0xFFF2B45A)
@@ -131,7 +134,7 @@ private fun Field(
 private fun Folder(
     screen: HarnessState.Screen.Folder,
     state: HarnessState,
-    onOpen: (com.parkpilot.umbra.domain.model.MediaEntry) -> Unit,
+    onOpen: (MediaEntry) -> Unit,
 ) {
     val first = remember(screen.path) { FocusRequester() }
     LaunchedEffect(screen.path) { if (screen.entries.isNotEmpty()) first.requestFocus() }
@@ -167,34 +170,39 @@ private fun ErrorText(error: String?) {
     if (error != null) Text(error, color = Color(0xFFFF8A80), modifier = Modifier.testTag("error"))
 }
 
-/** Media3's stock controls, plus a line with codec, resolution and dropped frames for checking. */
 @Composable
 private fun Video(player: ExoPlayer) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { context ->
-            FrameLayout(context).apply {
-                val video = PlayerView(context).apply {
-                    keepScreenOn = true
-                    isFocusable = true
-                    this.player = player
-                }
-                val info = TextView(context).apply {
-                    setTextColor(android.graphics.Color.WHITE)
-                    setBackgroundColor(0x99000000.toInt())
-                    setPadding(24, 16, 24, 16)
-                }
-                addView(video)
-                addView(info, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
-                tag = video to DebugTextViewHelper(player, info).apply { start() }
-                video.post { video.requestFocus() }
-            }
-        },
-        onRelease = { root ->
-            @Suppress("UNCHECKED_CAST")
-            val (video, debug) = root.tag as Pair<PlayerView, DebugTextViewHelper>
-            debug.stop()
-            video.player = null
-        },
+        factory = { VideoView(it, player) },
+        onRelease = VideoView::release,
     )
+}
+
+/** Media3's stock controls, plus a line with codec, resolution and dropped frames for checking. */
+@SuppressLint("ViewConstructor")
+private class VideoView(context: Context, player: ExoPlayer) : FrameLayout(context) {
+    private val video = PlayerView(context).apply {
+        keepScreenOn = true
+        isFocusable = true
+        this.player = player
+    }
+    private val info = TextView(context).apply {
+        setTextColor(android.graphics.Color.WHITE)
+        setBackgroundColor(0x99000000.toInt())
+        setPadding(24, 16, 24, 16)
+    }
+    private val debug = DebugTextViewHelper(player, info)
+
+    init {
+        addView(video)
+        addView(info, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        debug.start()
+        video.post { video.requestFocus() }
+    }
+
+    fun release() {
+        debug.stop()
+        video.player = null
+    }
 }
