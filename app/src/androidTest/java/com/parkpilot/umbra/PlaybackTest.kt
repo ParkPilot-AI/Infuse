@@ -35,6 +35,7 @@ class PlaybackTest {
         val deadline = System.currentTimeMillis() + 60_000
         while (!onPlayer(condition)) {
             assertTrue("Timed out: $what. ${onPlayer { describe() }}", System.currentTimeMillis() < deadline)
+            rule.waitForIdle() // Compose only recomposes in tests when asked to
             Thread.sleep(100)
         }
     }
