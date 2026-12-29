@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,8 +34,17 @@ class PlaybackTest {
     private fun waitForPlayer(what: String, condition: ExoPlayer.() -> Boolean) {
         val deadline = System.currentTimeMillis() + 60_000
         while (!onPlayer(condition)) {
-            assertTrue("Timed out: $what", System.currentTimeMillis() < deadline)
+            assertTrue("Timed out: $what. ${onPlayer { describe() }}", System.currentTimeMillis() < deadline)
             Thread.sleep(100)
+        }
+    }
+
+    private fun ExoPlayer.describe() = buildString {
+        append("state=$playbackState position=$currentPosition error=$playerError size=${videoSize.width}x${videoSize.height}")
+        append(" surface=$surfaceSize decoded=${videoDecoderCounters?.renderedOutputBufferCount}")
+        for (group in currentTracks.groups) for (i in 0 until group.length) {
+            append("\n  ${Format.toLogString(group.getTrackFormat(i))}")
+            append(" support=${group.getTrackSupport(i)} selected=${group.isTrackSelected(i)}")
         }
     }
 
@@ -60,7 +70,7 @@ class PlaybackTest {
 
         waitForPlayer("playback start") { isPlaying && currentPosition > 1_500 }
         assertEquals(120.0, onPlayer { duration } / 1000.0, 1.0)
-        assertEquals(1920, onPlayer { videoSize.width })
+        waitForPlayer("first video frame") { videoSize.width == 1920 && (videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0 }
         screenshot("3-playing")
 
         for (target in listOf(100_000L, 20_000L, 60_000L)) {
