@@ -9,7 +9,8 @@ val releaseKeystore: String? = System.getenv("UMBRA_KEYSTORE_FILE")
 
 android {
     namespace = "com.parkpilot.umbra"
-    compileSdk = 37
+    // Compose 1.13 needs the 37.1 API level.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.parkpilot.umbra"
